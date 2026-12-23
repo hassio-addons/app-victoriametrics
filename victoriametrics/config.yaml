@@ -45,6 +45,7 @@ schema:
   stream_aggr_keep_input: bool?
   min_free_disk_space: str
   latency_offset: str
+  flush_interval: str?
   memory_allowed_percent: int(10,90)?
   ssl: bool
   certfile: str
