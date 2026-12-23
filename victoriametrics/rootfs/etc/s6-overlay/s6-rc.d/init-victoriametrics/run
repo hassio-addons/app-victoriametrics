@@ -8,6 +8,7 @@ readonly STORAGE="/data/victoriametrics"
 readonly SCRAPE_CONFIG="/etc/victoriametrics/scrape.yaml"
 declare retention
 declare latency_offset
+declare flush_interval
 declare scrape_config
 declare stream_aggr_config
 declare -i jobs=0
@@ -45,6 +46,22 @@ if ! [[ "${latency_offset}" =~ ^(0|[0-9]+(\.[0-9]+)?(ms|s|m|h))$ ]]; then
     bashio::log.fatal "1m, 5s or 0s to switch it off entirely."
     bashio::log.fatal
     bashio::exit.nok
+fi
+
+# The flush interval is a Go duration as well. Leaving it empty keeps the
+# default of VictoriaMetrics.
+if bashio::config.has_value 'flush_interval'; then
+    flush_interval=$(bashio::config 'flush_interval')
+    if ! [[ "${flush_interval}" =~ ^([0-9]+(\.[0-9]+)?(ms|s|m|h))+$ ]]; then
+        bashio::log.fatal
+        bashio::log.fatal "The configured flush interval is not valid:"
+        bashio::log.fatal "  ${flush_interval}"
+        bashio::log.fatal
+        bashio::log.fatal "Use a number with an s, m or h suffix, for example:"
+        bashio::log.fatal "30s or 5m"
+        bashio::log.fatal
+        bashio::exit.nok
+    fi
 fi
 
 # The stream aggregation rules are used as they are, straight from this app's

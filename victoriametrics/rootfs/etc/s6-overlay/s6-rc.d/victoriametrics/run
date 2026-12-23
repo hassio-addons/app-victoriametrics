@@ -42,6 +42,10 @@ if bashio::config.has_value 'stream_aggr_config'; then
     fi
 fi
 
+if bashio::config.has_value 'flush_interval'; then
+    options+=(-inmemoryDataFlushInterval "$(bashio::config 'flush_interval')")
+fi
+
 if bashio::config.has_value 'memory_allowed_percent'; then
     options+=(-memory.allowedPercent "$(bashio::config 'memory_allowed_percent')")
 fi
