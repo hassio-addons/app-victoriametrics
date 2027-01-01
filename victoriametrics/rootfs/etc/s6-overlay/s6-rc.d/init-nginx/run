@@ -34,7 +34,7 @@ if bashio::var.has_value "$(bashio::app.port 8428)"; then
         certfile "$(bashio::config 'certfile')" \
         keyfile "$(bashio::config 'keyfile')" \
         leave_front_door_open "^$(bashio::config 'leave_front_door_open' 'false')" \
-        port "^$(bashio::app.port 8428)" \
+        port "^8428" \
         ssl "^$(bashio::config 'ssl')" \
         | tempio \
             -template /etc/nginx/templates/direct.gtpl \
