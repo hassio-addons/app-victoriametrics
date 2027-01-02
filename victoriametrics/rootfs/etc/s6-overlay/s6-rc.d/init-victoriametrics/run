@@ -84,7 +84,7 @@ if bashio::config.has_value 'stream_aggr_config'; then
     if ! victoria-metrics \
         -streamAggr.config="${stream_aggr_config}" \
         -dryRun \
-        -loggerLevel=ERROR;
+        -loggerLevel=ERROR
     then
         bashio::exit.nok "The stream aggregation configuration is not valid"
     fi
@@ -103,7 +103,7 @@ if bashio::config.true 'home_assistant'; then
     # proxy, so nobody has to create a long lived access token by hand.
     # VictoriaMetrics expands %{ENV_VAR} itself when it reads this file, which
     # keeps the token out of it.
-    cat >> "${SCRAPE_CONFIG}" <<'EOF'
+    cat >> "${SCRAPE_CONFIG}" << 'EOF'
   - job_name: home-assistant
     metrics_path: /core/api/prometheus
     bearer_token: "%{SUPERVISOR_TOKEN}"
@@ -118,7 +118,7 @@ EOF
     # forever, so say so once, clearly, at startup instead.
     if ! curl --silent --fail --output /dev/null \
         --header "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" \
-        "http://supervisor/core/api/prometheus";
+        "http://supervisor/core/api/prometheus"
     then
         bashio::log.warning
         bashio::log.warning "Home Assistant is not exposing metrics yet."
@@ -154,7 +154,7 @@ if bashio::config.has_value 'scrape_config'; then
     yq --inplace --exit-status eval \
         ".scrape_configs = ((.scrape_configs // []) + (load(\"${scrape_config}\") | .scrape_configs // []))" \
         "${SCRAPE_CONFIG}" \
-            || bashio::exit.nok "Failed reading ${scrape_config}"
+        || bashio::exit.nok "Failed reading ${scrape_config}"
 
     jobs=$(yq eval '.scrape_configs | length' "${SCRAPE_CONFIG}")
 fi
@@ -172,7 +172,7 @@ fi
 if ! victoria-metrics \
     -promscrape.config="${SCRAPE_CONFIG}" \
     -promscrape.config.dryRun \
-    -loggerLevel=ERROR;
+    -loggerLevel=ERROR
 then
     bashio::exit.nok "The scrape configuration is not valid"
 fi
