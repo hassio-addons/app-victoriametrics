@@ -757,25 +757,26 @@ request. Leave `leave_front_door_open` alone._
 
 ## Backups
 
-This app keeps running while it is backed up, so no metrics are lost during a
-backup. A time series database that is copied while it is writing can come back
-subtly broken, so the live data is not what ends up in the backup. Instead,
-right before the backup, the app asks VictoriaMetrics for a snapshot, which is
-a consistent copy of the data at one moment, and the backup holds that copy.
-It is made with hard links, so it is ready in moments and takes next to no
-extra disk space while the backup runs. When the app is restored, the copy is put back in place before
-VictoriaMetrics starts.
+This app keeps running while it is backed up, so you don't lose metrics during
+a backup. Copying the files of a database that is being written to can give you
+a broken copy. Therefore, the app asks VictoriaMetrics for a snapshot right
+before the backup: a consistent copy of the data at that moment. That copy goes
+into the backup, and is put back in place when you restore it.
+
+The copy uses hard links, so it's ready in moments and takes almost no extra
+disk space.
 
 Things to know:
 
-- The backup holds the data as it was when the backup started. Anything
-  written after that moment is not part of it.
+- The backup has the data from the moment the backup started. Anything written
+  after that is not in it.
 - Backups grow with your history. If you keep years of data, consider whether
   this app belongs in your daily backup or only in the occasional full one.
-- The app has to be running when the backup is taken. A backup of a stopped
-  app holds no database, because there is no copy to put into it.
-- Backups made by earlier versions of this app, which was stopped for the
-  backup, can still be restored.
+- When the app stops, it leaves such a copy behind as well, so backups also work
+  while the app is stopped. If it didn't stop normally, for example, because of
+  a power failure, start the app before you make a backup. The same goes if the
+  app was already stopped when you updated from a version that didn't do this.
+- You can still restore backups made by earlier versions of this app.
 
 ## Known quirks
 

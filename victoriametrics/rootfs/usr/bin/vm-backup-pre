@@ -16,6 +16,7 @@ readonly API="${VM_API:-http://127.0.0.1:48428}"
 readonly STORAGE="${VM_STORAGE:-/data/victoriametrics}"
 readonly STAGE="${VM_BACKUP_STAGE:-/data/backup-snapshot}"
 readonly MARKER="${STAGE}.snapshot"
+readonly PARTIAL="${STAGE}.partial"
 declare snapshot=""
 declare stale=""
 
@@ -23,37 +24,46 @@ log() {
     echo "[vm-backup-pre] $*"
 }
 
+# Keeps the marker if this fails, so the next backup tries it again.
+delete_snapshot() {
+    if curl --fail --silent --show-error --request POST --max-time 60 \
+        "${API}/snapshot/delete?snapshot=${1}" > /dev/null
+    then
+        rm -f "${MARKER}"
+    else
+        log "Could not delete snapshot ${1}"
+    fi
+}
+
 cleanup_failed() {
     log "Failed, removing the partial backup copy"
-    rm -rf "${STAGE}"
+    rm -rf "${STAGE}" "${PARTIAL}"
     if [[ -n "${snapshot}" ]]; then
-        curl --silent --max-time 60 \
-            "${API}/snapshot/delete?snapshot=${snapshot}" > /dev/null || true
+        delete_snapshot "${snapshot}"
     fi
-    rm -f "${MARKER}"
 }
 trap cleanup_failed ERR
 
 # A copy left behind by an earlier backup that did not finish is of no use.
-rm -rf "${STAGE}"
+rm -rf "${STAGE}" "${PARTIAL}"
 
 # A snapshot of an earlier run that was never cleaned up would only hold on to
 # disk space, since it keeps old data files alive. Only the snapshot this
 # script made itself is removed, others may belong to somebody else.
 if [[ -f "${MARKER}" ]]; then
     stale=$(< "${MARKER}")
-    curl --silent --max-time 60 \
-        "${API}/snapshot/delete?snapshot=${stale}" > /dev/null || true
-    rm -f "${MARKER}"
+    delete_snapshot "${stale}"
 fi
 
 # Freshly written samples sit in memory for a short while. Without flushing
-# them first, they would be missing from the snapshot.
-curl --fail --silent --show-error --max-time 120 \
+# them first, they would be missing from the snapshot. The app can also still be
+# starting, so give VictoriaMetrics some time to open the database.
+curl --fail --silent --show-error --request POST --max-time 120 \
+    --retry 30 --retry-delay 2 --retry-max-time 60 --retry-connrefused \
     "${API}/internal/force_flush" > /dev/null
 
 response=$(
-    curl --fail --silent --show-error --max-time 300 \
+    curl --fail --silent --show-error --request POST --max-time 300 \
         "${API}/snapshot/create"
 )
 snapshot=$(
@@ -68,26 +78,27 @@ log "Created snapshot ${snapshot}"
 
 # The snapshot is spread over three places, one per part of the database.
 # Hard links make the copy instant and keep it from using extra disk space.
-mkdir -p "${STAGE}/data"
+mkdir -p "${PARTIAL}/data"
 for part in small big indexdb; do
     source_dir="${STORAGE}/data/${part}/snapshots/${snapshot}"
     if [[ ! -d "${source_dir}" ]]; then
         log "Snapshot is incomplete, ${source_dir} is missing"
         false
     fi
-    cp -al "${source_dir}" "${STAGE}/data/${part}"
+    cp -al "${source_dir}" "${PARTIAL}/data/${part}"
 done
-cp -a "${STORAGE}/snapshots/${snapshot}/metadata" "${STAGE}/metadata"
+cp -a "${STORAGE}/snapshots/${snapshot}/metadata" "${PARTIAL}/metadata"
 
 # Databases that were created by an old version of VictoriaMetrics still have
 # their index in a separate place. Without it the backup would be incomplete.
 if [[ -e "${STORAGE}/snapshots/${snapshot}/indexdb" ]]; then
-    cp -alL "${STORAGE}/snapshots/${snapshot}/indexdb" "${STAGE}/indexdb"
+    cp -alL "${STORAGE}/snapshots/${snapshot}/indexdb" "${PARTIAL}/indexdb"
 fi
 
+# Only a complete copy gets the name that vm-restore looks for.
+mv "${PARTIAL}" "${STAGE}"
+
 # The copy holds on to the data files by itself now.
-curl --silent --max-time 60 \
-    "${API}/snapshot/delete?snapshot=${snapshot}" > /dev/null || true
-rm -f "${MARKER}"
+delete_snapshot "${snapshot}"
 
 log "Backup copy is ready"

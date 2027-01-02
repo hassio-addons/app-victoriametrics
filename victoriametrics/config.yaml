@@ -19,7 +19,8 @@ backup: hot
 backup_pre: /usr/bin/vm-backup-pre
 backup_post: /usr/bin/vm-backup-post
 backup_exclude:
-  - victoriametrics
+  - data/*/victoriametrics
+  - data/*/backup-snapshot.partial
 ports:
   8428/tcp: null
 ports_description:
