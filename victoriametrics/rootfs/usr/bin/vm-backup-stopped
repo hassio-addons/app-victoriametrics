@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# ==============================================================================
+# Home Assistant Community App: VictoriaMetrics
+# Leaves a copy of the database behind for backups made while the app is stopped
+#
+# Home Assistant can't run vm-backup-pre in an app that isn't running, and the
+# live data is never part of a backup. Without this copy, the backup of a
+# stopped app would hold no database at all. This runs right after
+# VictoriaMetrics has stopped, so the files don't change anymore.
+# ==============================================================================
+set -o errexit -o nounset -o pipefail
+
+readonly STORAGE="${VM_STORAGE:-/data/victoriametrics}"
+readonly STAGE="${VM_BACKUP_STAGE:-/data/backup-snapshot}"
+readonly PARTIAL="${STAGE}.partial"
+
+rm -rf "${STAGE}" "${PARTIAL}"
+if [[ ! -d "${STORAGE}/data" ]]; then
+    exit 0
+fi
+
+# Hard links make the copy instant and keep it from using extra disk space.
+mkdir -p "${PARTIAL}"
+cp -al "${STORAGE}/data" "${PARTIAL}/data"
+rm -rf "${PARTIAL}"/data/*/snapshots
+if [[ -d "${STORAGE}/indexdb" ]]; then
+    cp -al "${STORAGE}/indexdb" "${PARTIAL}/indexdb"
+    rm -rf "${PARTIAL}/indexdb/snapshots"
+fi
+if [[ -d "${STORAGE}/metadata" ]]; then
+    cp -a "${STORAGE}/metadata" "${PARTIAL}/metadata"
+fi
+
+# Only a complete copy gets the name that vm-restore looks for.
+mv "${PARTIAL}" "${STAGE}"
+echo "[vm-backup-stopped] Left a copy of the database for backups"
