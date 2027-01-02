@@ -8,6 +8,7 @@ readonly STORAGE="/data/victoriametrics"
 readonly SCRAPE_CONFIG="/etc/victoriametrics/scrape.yaml"
 declare retention
 declare latency_offset
+declare flush_interval
 declare scrape_config
 declare stream_aggr_config
 declare -i jobs=0
@@ -47,6 +48,22 @@ if ! [[ "${latency_offset}" =~ ^(0|[0-9]+(\.[0-9]+)?(ms|s|m|h))$ ]]; then
     bashio::exit.nok
 fi
 
+# The flush interval is a Go duration as well. Leaving it empty keeps the
+# default of VictoriaMetrics.
+if bashio::config.has_value 'flush_interval'; then
+    flush_interval=$(bashio::config 'flush_interval')
+    if ! [[ "${flush_interval}" =~ ^([0-9]+(\.[0-9]+)?(ms|s|m|h))+$ ]]; then
+        bashio::log.fatal
+        bashio::log.fatal "The configured flush interval is not valid:"
+        bashio::log.fatal "  ${flush_interval}"
+        bashio::log.fatal
+        bashio::log.fatal "Use a number with an s, m or h suffix, for example:"
+        bashio::log.fatal "30s or 5m"
+        bashio::log.fatal
+        bashio::exit.nok
+    fi
+fi
+
 # The stream aggregation rules are used as they are, straight from this app's
 # configuration directory. Check them here, so a typo is a clear error in the
 # log rather than VictoriaMetrics restarting over it.
@@ -67,7 +84,7 @@ if bashio::config.has_value 'stream_aggr_config'; then
     if ! victoria-metrics \
         -streamAggr.config="${stream_aggr_config}" \
         -dryRun \
-        -loggerLevel=ERROR;
+        -loggerLevel=ERROR
     then
         bashio::exit.nok "The stream aggregation configuration is not valid"
     fi
@@ -86,7 +103,7 @@ if bashio::config.true 'home_assistant'; then
     # proxy, so nobody has to create a long lived access token by hand.
     # VictoriaMetrics expands %{ENV_VAR} itself when it reads this file, which
     # keeps the token out of it.
-    cat >> "${SCRAPE_CONFIG}" <<'EOF'
+    cat >> "${SCRAPE_CONFIG}" << 'EOF'
   - job_name: home-assistant
     metrics_path: /core/api/prometheus
     bearer_token: "%{SUPERVISOR_TOKEN}"
@@ -101,7 +118,7 @@ EOF
     # forever, so say so once, clearly, at startup instead.
     if ! curl --silent --fail --output /dev/null \
         --header "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" \
-        "http://supervisor/core/api/prometheus";
+        "http://supervisor/core/api/prometheus"
     then
         bashio::log.warning
         bashio::log.warning "Home Assistant is not exposing metrics yet."
@@ -137,7 +154,7 @@ if bashio::config.has_value 'scrape_config'; then
     yq --inplace --exit-status eval \
         ".scrape_configs = ((.scrape_configs // []) + (load(\"${scrape_config}\") | .scrape_configs // []))" \
         "${SCRAPE_CONFIG}" \
-            || bashio::exit.nok "Failed reading ${scrape_config}"
+        || bashio::exit.nok "Failed reading ${scrape_config}"
 
     jobs=$(yq eval '.scrape_configs | length' "${SCRAPE_CONFIG}")
 fi
@@ -155,7 +172,7 @@ fi
 if ! victoria-metrics \
     -promscrape.config="${SCRAPE_CONFIG}" \
     -promscrape.config.dryRun \
-    -loggerLevel=ERROR;
+    -loggerLevel=ERROR
 then
     bashio::exit.nok "The scrape configuration is not valid"
 fi

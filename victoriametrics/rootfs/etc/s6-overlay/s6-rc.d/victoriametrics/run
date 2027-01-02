@@ -11,10 +11,10 @@ declare log_level
 # VictoriaMetrics has its own, smaller, set of log levels.
 log_level="INFO"
 case "$(bashio::string.lower "$(bashio::config 'log_level' 'info')")" in
-    trace|debug|info|notice)    log_level="INFO" ;;
-    warning)                    log_level="WARN" ;;
-    error)                      log_level="ERROR" ;;
-    fatal)                      log_level="FATAL" ;;
+    trace | debug | info | notice) log_level="INFO" ;;
+    warning) log_level="WARN" ;;
+    error) log_level="ERROR" ;;
+    fatal) log_level="FATAL" ;;
 esac
 
 # Only ever listen on loopback; NGINX is what faces Ingress and the network.
@@ -40,6 +40,10 @@ if bashio::config.has_value 'stream_aggr_config'; then
     if bashio::config.true 'stream_aggr_keep_input'; then
         options+=(-streamAggr.keepInput)
     fi
+fi
+
+if bashio::config.has_value 'flush_interval'; then
+    options+=(-inmemoryDataFlushInterval "$(bashio::config 'flush_interval')")
 fi
 
 if bashio::config.has_value 'memory_allowed_percent'; then
